@@ -56,7 +56,7 @@ fun App(viewModel: AppViewModel = viewModel { AppViewModel() }) {
         // Without this, screens outside a Scaffold sit on the platform's default (light) window background.
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (session == null) {
-                SignInScreen(onSignIn = viewModel::signIn)
+                SignInScreen(onSignIn = { id, name -> viewModel.signIn(id, name) })
             } else {
                 SignedIn(state, viewModel)
             }

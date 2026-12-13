@@ -24,12 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.poolminnows.app.PLAYER_ID
-import com.poolminnows.app.defaultServerUrl
 
 /** Development sign-in: the API trusts the player id until real login exists. */
 @Composable
-fun SignInScreen(onSignIn: (serverUrl: String, playerId: String, displayName: String) -> Unit) {
-    var server by rememberSaveable { mutableStateOf(defaultServerUrl) }
+fun SignInScreen(onSignIn: (playerId: String, displayName: String) -> Unit) {
     var playerId by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     val validId = PLAYER_ID.matches(playerId.trim())
@@ -42,7 +40,6 @@ fun SignInScreen(onSignIn: (serverUrl: String, playerId: String, displayName: St
         Text("Minnows", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text("Track your pool record and rating.", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(server, { server = it }, label = { Text("Server") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             playerId, { playerId = it },
             label = { Text("Player id") },
@@ -53,7 +50,7 @@ fun SignInScreen(onSignIn: (serverUrl: String, playerId: String, displayName: St
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(name, { name = it }, label = { Text("Display name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { onSignIn(server, playerId, name) }, enabled = validId, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        Button(onClick = { onSignIn(playerId, name) }, enabled = validId, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Text("Continue")
         }
         Text(

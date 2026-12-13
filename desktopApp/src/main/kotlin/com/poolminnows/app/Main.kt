@@ -17,9 +17,9 @@ fun main() = application {
         AppViewModel().apply {
             System.getenv("MINNOWS_PLAYER")?.let { player ->
                 signIn(
-                    serverUrl = System.getenv("MINNOWS_SERVER") ?: defaultServerUrl,
                     playerId = player,
                     displayName = System.getenv("MINNOWS_NAME") ?: player,
+                    serverUrl = System.getenv("MINNOWS_SERVER") ?: SERVER_URL,
                 )
             }
         }

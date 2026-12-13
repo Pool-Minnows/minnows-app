@@ -16,12 +16,14 @@ desktopApp/  Desktop window, phone-sized, for development
 
 ## Running
 
-Start minnows-api locally first (see its README); it listens on port 8080.
+The app talks to one server, built in as `SERVER_URL` in `shared/.../Platform.kt`:
+`https://minnows-api.brgdev.xyz`, the API running on talos. For now that address only
+answers on the home LAN and on Tailscale, so the device needs Tailscale switched on.
 
 | Platform | Command | Notes |
 |---|---|---|
-| Desktop | `./gradlew :desktopApp:run` | Quickest loop on Linux |
-| Android | `./gradlew :androidApp:installDebug` | Emulator reaches the API at `10.0.2.2:8080` |
+| Desktop | `./gradlew :desktopApp:run` | Quickest loop on Linux. `MINNOWS_SERVER=http://localhost:8080` uses a local `./gradlew runDev` instead |
+| Android | `./gradlew :androidApp:installDebug` | |
 | iOS | `cd iosApp && xcodegen`, then run in Xcode | macOS only |
 | Tests | `./gradlew :shared:jvmTest` | API client tests with a mock server |
 
@@ -30,8 +32,7 @@ Needs JDK 21. Android builds also need the Android SDK (`local.properties` with 
 ## Sign-in
 
 Until minnows-api has real login, the app signs in with a player id only
-(the API's dev auth). Plain HTTP to a local API is allowed in Android debug
-builds and on the iOS simulator only.
+(the API's dev auth), which is why the server is reachable only over Tailscale.
 
 ## Logo and icons
 
@@ -52,18 +53,15 @@ GitHub Actions builds an unsigned `Minnows.ipa` on a hosted Mac
 the app, or by hand from the Actions tab (**iOS build → Run workflow**, which needs the
 workflow on `main`). Download **Minnows-ipa** from the run's Artifacts and unzip it.
 
-Install it from a Windows PC with [Sideloadly](https://sideloadly.io):
+Install it from Linux with [Impactor](https://github.com/claration/impactor) (an AppImage):
 
-1. Install Apple's iTunes from apple.com (not the Microsoft Store), which brings the
-   USB drivers; then install Sideloadly.
-2. Plug in the iPhone, unlock it, and tap **Trust** on the phone.
-3. In Sideloadly pick the iPhone, drag in `Minnows.ipa`, enter your Apple ID, Start.
-   A free Apple ID works; Sideloadly signs the app with it.
-4. On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID.
-5. Settings → Privacy & Security → **Developer Mode** → on (the phone restarts).
+1. Plug in the iPhone with a data cable (not charge-only), unlock it, and tap **Trust**.
+   `usbmuxd` must be running (`systemctl status usbmuxd`).
+2. Start Impactor, sign in with your Apple ID (a free one works), pick the iPhone and
+   install `Minnows.ipa`. Impactor registers the device and signs the app.
+3. On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID.
+4. Settings → Privacy & Security → **Developer Mode** → on (the phone restarts).
 
-With a free Apple ID the app stops opening after 7 days; re-run step 3 to refresh it.
+With a free Apple ID the app stops opening after 7 days; install it again to refresh it.
 
-The app needs to reach the API: on the same Wi-Fi as the PC running `./gradlew runDev`,
-enter `http://<that PC's LAN IP>:8080` as the server, and allow local network access
-when iOS asks.
+Turn on Tailscale on the phone so it can reach the server.

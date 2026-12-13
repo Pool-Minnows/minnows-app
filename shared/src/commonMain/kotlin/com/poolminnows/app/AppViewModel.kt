@@ -49,7 +49,7 @@ class AppViewModel(
 
     private var api: MinnowsApi? = null
 
-    fun signIn(serverUrl: String, playerId: String, displayName: String) {
+    fun signIn(playerId: String, displayName: String, serverUrl: String = SERVER_URL) {
         val session = Session(serverUrl.trim(), playerId.trim(), displayName.trim().ifEmpty { playerId.trim() })
         api?.close()
         api = MinnowsApi(session, engine)
