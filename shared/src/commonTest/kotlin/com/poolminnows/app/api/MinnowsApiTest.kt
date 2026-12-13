@@ -1,0 +1,69 @@
+package com.poolminnows.app.api
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class MinnowsApiTest {
+
+    private val session = Session("http://api.test/", playerId = "sam", displayName = "Sam")
+    private val requests = mutableListOf<HttpRequestData>()
+
+    private fun api(status: HttpStatusCode = HttpStatusCode.OK, body: String) = MinnowsApi(
+        session,
+        MockEngine { request ->
+            requests += request
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        },
+    )
+
+    @Test
+    fun `sends player headers and parses standings`() = runTest {
+        val standing = api(
+            body = """{"playerId":"sam","displayName":"Sam","rating":1216.0,"gamesPlayed":12,
+                "record":{"singleGamesWon":0,"singleGamesLost":0,"matchesWon":1,"matchesLost":0,"gamesWon":7,"gamesLost":5}}""",
+        ).standing("sam")
+
+        assertEquals(1216.0, standing.rating)
+        assertEquals(1, standing.record.matchesWon)
+        val request = requests.single()
+        assertEquals("http://api.test/players/sam", request.url.toString())
+        assertEquals("sam", request.headers["X-Player-Id"])
+        assertEquals("Sam", request.headers["X-Player-Name"])
+    }
+
+    @Test
+    fun `submits results as json`() = runTest {
+        api(
+            status = HttpStatusCode.Created,
+            body = """{"id":"r1","submittedBy":"sam","opponent":"alex","submitterGames":7,"opponentGames":5,
+                "playedAt":"2026-12-12T20:00:00Z","status":"PENDING"}""",
+        ).submit(SubmitResultRequest("alex", 7, 5, "2026-12-12T20:00:00Z"))
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/results", request.url.encodedPath)
+        val sent = (request.body as TextContent).text
+        assertTrue(sent.contains("\"opponentId\":\"alex\""), sent)
+        assertTrue(sent.contains("\"myGames\":7"), sent)
+    }
+
+    @Test
+    fun `api errors surface the server's message`() = runTest {
+        val error = assertFailsWith<ApiException> {
+            api(HttpStatusCode.NotFound, """{"error":"Unknown opponent"}""").confirm("nope")
+        }
+        assertEquals(404, error.status)
+        assertEquals("Unknown opponent", error.message)
+    }
+}
