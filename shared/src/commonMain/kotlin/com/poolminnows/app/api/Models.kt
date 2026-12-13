@@ -51,6 +51,8 @@ data class PlaySession(
     val startedAt: String,
     val endedAt: String,
     val games: Int,
+    /** How much my rating moved over the session's games. */
+    val ratingChange: Double = 0.0,
 )
 
 @Serializable

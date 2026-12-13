@@ -5,12 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -24,39 +21,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.poolminnows.app.UiState
 import com.poolminnows.app.api.MatchResult
 
 /**
- * Pending games are grouped by who reported them, so a night of games is one
- * card with one Confirm, not a stack of separate ones.
+ * Games an opponent reported that still need your OK, grouped so a night of
+ * games is one card with one Confirm, not a stack of separate ones.
  */
 @Composable
-fun ConfirmScreen(state: UiState, onConfirm: (List<MatchResult>) -> Unit, onDispute: (List<MatchResult>) -> Unit) {
-    if (state.awaitingMe.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-            Text("Nothing to confirm.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-    val byReporter = state.awaitingMe.groupBy { it.submittedBy }.values.toList()
-
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(byReporter, key = { it.first().submittedBy }) { games ->
-            ReportCard(games, onConfirm, onDispute)
-        }
-    }
-}
-
-@Composable
-private fun ReportCard(games: List<MatchResult>, onConfirm: (List<MatchResult>) -> Unit, onDispute: (List<MatchResult>) -> Unit) {
+fun ReportCard(games: List<MatchResult>, onConfirm: (List<MatchResult>) -> Unit, onDispute: (List<MatchResult>) -> Unit) {
     // From the confirming player's side: they are each result's opponent.
     val iWon = games.sumOf { it.opponentGames }
     val iLost = games.sumOf { it.submitterGames }
     val reporter = games.first().submittedByName
     val many = games.size > 1
 
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "$reporter reported ${if (many) "${games.size} games" else "a game"}",
