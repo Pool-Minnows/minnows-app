@@ -24,7 +24,7 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /** Games recorded against one opponent since they were picked: what you'd tell a friend about tonight. */
-data class Tally(val opponentId: String, val won: Int = 0, val lost: Int = 0)
+data class Tally(val opponentId: String, val opponentName: String = opponentId, val won: Int = 0, val lost: Int = 0)
 
 data class UiState(
     val session: Session? = null,
@@ -78,7 +78,7 @@ class AppViewModel(
         // A matched report comes back as the opponent's original, so their name may be on either side.
         val opponentName = if (result.submittedBy == opponent) result.submittedByName else result.opponentName
         _state.update { state ->
-            val tally = state.tally?.takeIf { it.opponentId == opponent } ?: Tally(opponent)
+            val tally = (state.tally?.takeIf { it.opponentId == opponent } ?: Tally(opponent)).copy(opponentName = opponentName)
             state.copy(
                 tally = if (won) tally.copy(won = tally.won + 1) else tally.copy(lost = tally.lost + 1),
                 message = if (result.status == ResultStatus.CONFIRMED) {

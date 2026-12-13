@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.poolminnows.app.PLAYER_ID
@@ -30,7 +34,8 @@ import com.poolminnows.app.canScanQrCodes
 /**
  * Every game is recorded on its own: swipe right for "I won", left for "I lost".
  * Nobody decides up front how many games they'll play; the server groups a run
- * of games against the same opponent into a session.
+ * of games against the same opponent into a session. The scoreboard above the
+ * card counts tonight's games against the current opponent.
  */
 @Composable
 fun RecordScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit) {
@@ -46,8 +51,8 @@ fun RecordScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -62,10 +67,16 @@ fun RecordScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit
             }
         }
 
+        if (opponentId != null) {
+            Scoreboard(tally?.takeIf { it.opponentId == opponentId } ?: Tally(opponentId))
+        }
+
+        // The card takes whatever room is left: a big target to swipe at the table.
         SwipeResultCard(
             opponent = opponentId,
             onWon = { opponentId?.let { onGame(it, true) } },
             onLost = { opponentId?.let { onGame(it, false) } },
+            modifier = Modifier.weight(1f).heightIn(min = 200.dp),
         )
 
         // Tap fallback, for accessibility and for anyone who'd rather not swipe.
@@ -78,25 +89,35 @@ fun RecordScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit
                 Text("I won", color = if (opponentId != null) MinnowsColors.Win else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
 
-        tally?.takeIf { it.opponentId == opponentId }?.let { RunningTally(it) }
-
-        Text(
-            "Record each game as you finish it. Back-to-back games against the same opponent count as one session.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+/** Tonight's score against this opponent, like the board on the wall. */
+@Composable
+private fun Scoreboard(tally: Tally) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ScoreSide("You", tally.won, MinnowsColors.Win, Modifier.weight(1f))
+        Text("–", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 20.dp))
+        ScoreSide(tally.opponentName, tally.lost, MinnowsColors.Loss, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun RunningTally(tally: Tally) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("This session vs ${tally.opponentId}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("${tally.won}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MinnowsColors.Win)
-            Text("–", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${tally.lost}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MinnowsColors.Loss)
-        }
+private fun ScoreSide(name: String, score: Int, color: Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            name.uppercase(),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text("$score", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = color)
     }
 }
