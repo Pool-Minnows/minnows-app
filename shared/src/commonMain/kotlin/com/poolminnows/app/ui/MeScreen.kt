@@ -69,24 +69,43 @@ fun MeScreen(state: UiState) {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Record", style = MaterialTheme.typography.titleMedium)
-                        StatRow("Single games", "${record.singleGamesWon}–${record.singleGamesLost}")
-                        StatRow("Matches", "${record.matchesWon}–${record.matchesLost}")
-                        StatRow("Racks", "${record.gamesWon}–${record.gamesLost}")
+                        StatRow("Sessions", "${record.sessionsWon}–${record.sessionsLost}" + if (record.sessionsTied > 0) "–${record.sessionsTied}" else "")
+                        StatRow("Games", "${record.gamesWon}–${record.gamesLost}")
                     }
                 }
             }
         }
         if (state.submittedByMe.isNotEmpty()) {
             item { SectionTitle("Waiting for your opponent") }
-            items(state.submittedByMe, key = { it.id }) { result ->
-                StatRow("vs ${result.opponent}", "You ${result.submitterGames}–${result.opponentGames}", MaterialTheme.colorScheme.secondary)
+            items(state.submittedByMe.groupBy { it.opponent }.values.toList(), key = { "pending-" + it.first().opponent }) { games ->
+                val won = games.sumOf { it.submitterGames }
+                val lost = games.sumOf { it.opponentGames }
+                StatRow(
+                    "vs ${games.first().opponentName}",
+                    "${games.size} game${if (games.size > 1) "s" else ""} · $won–$lost",
+                    MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
+        if (state.sessions.isNotEmpty()) {
+            item { SectionTitle("Recent sessions") }
+            items(state.sessions.take(10), key = { "session-" + it.id }) { session ->
+                StatRow(
+                    "${session.startedAt.take(10)}  vs ${session.opponentName}",
+                    "${session.myGames}–${session.theirGames}",
+                    when (session.outcome) {
+                        "WON" -> MinnowsColors.Win
+                        "LOST" -> MinnowsColors.Loss
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
             }
         }
         item { SectionTitle("Rating history") }
         if (state.history.isEmpty()) {
             item { Text("No confirmed results yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        items(state.history.asReversed(), key = { it.matchId }) { point ->
+        items(state.history.asReversed().take(20), key = { it.matchId }) { point ->
             val delta = (point.after - point.before).roundToInt()
             StatRow(
                 point.playedAt.take(10),

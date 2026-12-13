@@ -8,15 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,27 +21,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.poolminnows.app.PLAYER_ID
+import com.poolminnows.app.Tally
 import com.poolminnows.app.canScanQrCodes
 
 /**
- * Casual mode: swipe the card right for "I won", left for "I lost".
- * Match mode: enter the rack score.
+ * Every game is recorded on its own: swipe right for "I won", left for "I lost".
+ * Nobody decides up front how many games they'll play; the server groups a run
+ * of games against the same opponent into a session.
  */
 @Composable
-fun RecordScreen(onSubmit: (opponent: String, myGames: Int, theirGames: Int, onSent: () -> Unit) -> Unit) {
+fun RecordScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit) {
     var opponent by rememberSaveable { mutableStateOf("") }
-    var matchMode by rememberSaveable { mutableStateOf(false) }
-    var mine by rememberSaveable { mutableStateOf("") }
-    var theirs by rememberSaveable { mutableStateOf("") }
     var scanning by rememberSaveable { mutableStateOf(false) }
-
     val opponentId = opponent.trim().takeIf { PLAYER_ID.matches(it) }
-    val myGames = mine.toIntOrNull()
-    val theirGames = theirs.toIntOrNull()
-    val validScore = myGames != null && theirGames != null && myGames != theirGames
 
     if (scanning) {
         ScanCodeDialog(
@@ -71,40 +61,28 @@ fun RecordScreen(onSubmit: (opponent: String, myGames: Int, theirGames: Int, onS
                 FilledTonalButton(onClick = { scanning = true }, modifier = Modifier.height(56.dp)) { Text("Scan") }
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(!matchMode, { matchMode = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Single game") }
-            SegmentedButton(matchMode, { matchMode = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Match") }
-        }
-        if (!matchMode) {
-            SwipeResultCard(
-                opponent = opponentId,
-                onWon = { opponentId?.let { onSubmit(it, 1, 0) {} } },
-                onLost = { opponentId?.let { onSubmit(it, 0, 1) {} } },
-            )
-            // Tap fallback, for accessibility and for anyone who'd rather not swipe.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text("or tap:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { opponentId?.let { onSubmit(it, 0, 1) {} } }, enabled = opponentId != null) {
-                    Text("I lost", color = if (opponentId != null) MinnowsColors.Loss else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { opponentId?.let { onSubmit(it, 1, 0) {} } }, enabled = opponentId != null) {
-                    Text("I won", color = if (opponentId != null) MinnowsColors.Win else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+
+        SwipeResultCard(
+            opponent = opponentId,
+            onWon = { opponentId?.let { onGame(it, true) } },
+            onLost = { opponentId?.let { onGame(it, false) } },
+        )
+
+        // Tap fallback, for accessibility and for anyone who'd rather not swipe.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Text("or tap:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { opponentId?.let { onGame(it, false) } }, enabled = opponentId != null) {
+                Text("I lost", color = if (opponentId != null) MinnowsColors.Loss else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ScoreField("My racks", mine, { mine = it }, Modifier.weight(1f))
-                Text("–", style = MaterialTheme.typography.headlineMedium)
-                ScoreField("Their racks", theirs, { theirs = it }, Modifier.weight(1f))
+            TextButton(onClick = { opponentId?.let { onGame(it, true) } }, enabled = opponentId != null) {
+                Text("I won", color = if (opponentId != null) MinnowsColors.Win else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(
-                onClick = { onSubmit(opponentId!!, myGames!!, theirGames!!) { mine = ""; theirs = "" } },
-                enabled = opponentId != null && validScore,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("Submit match") }
         }
+
+        tally?.takeIf { it.opponentId == opponentId }?.let { RunningTally(it) }
+
         Text(
-            "Your opponent confirms the result before it counts.",
+            "Record each game as you finish it. Back-to-back games against the same opponent count as one session.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -112,13 +90,13 @@ fun RecordScreen(onSubmit: (opponent: String, myGames: Int, theirGames: Int, onS
 }
 
 @Composable
-private fun ScoreField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier) {
-    OutlinedTextField(
-        value,
-        { input -> if (input.length <= 2 && input.all(Char::isDigit)) onChange(input) },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier,
-    )
+private fun RunningTally(tally: Tally) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("This session vs ${tally.opponentId}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${tally.won}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MinnowsColors.Win)
+            Text("–", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${tally.lost}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MinnowsColors.Loss)
+        }
+    }
 }

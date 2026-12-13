@@ -106,10 +106,8 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 Tab.Me -> MeScreen(state)
-                Tab.Record -> RecordScreen(onSubmit = { opponent, mine, theirs, onSent ->
-                    viewModel.submit(opponent, mine, theirs, onSent)
-                })
-                Tab.Confirm -> ConfirmScreen(state, onConfirm = viewModel::confirm, onDispute = viewModel::dispute)
+                Tab.Record -> RecordScreen(state.tally, onGame = viewModel::recordGame)
+                Tab.Confirm -> ConfirmScreen(state, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
                 Tab.Rankings -> RankingsScreen(state)
             }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())

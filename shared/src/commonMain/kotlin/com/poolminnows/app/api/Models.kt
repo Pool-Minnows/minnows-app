@@ -20,7 +20,9 @@ data class SubmitResultRequest(
 data class MatchResult(
     val id: String,
     val submittedBy: String,
+    val submittedByName: String,
     val opponent: String,
+    val opponentName: String,
     val submitterGames: Int,
     val opponentGames: Int,
     val playedAt: String,
@@ -29,13 +31,30 @@ data class MatchResult(
 
 @Serializable
 data class Record(
-    val singleGamesWon: Int,
-    val singleGamesLost: Int,
-    val matchesWon: Int,
-    val matchesLost: Int,
+    val sessionsWon: Int,
+    val sessionsLost: Int,
+    val sessionsTied: Int,
     val gamesWon: Int,
     val gamesLost: Int,
 )
+
+/** A run of games against one opponent, grouped by the server; from my side. */
+@Serializable
+data class PlaySession(
+    val id: String,
+    val opponentId: String,
+    val opponentName: String,
+    val myGames: Int,
+    val theirGames: Int,
+    /** WON, LOST or TIED. */
+    val outcome: String,
+    val startedAt: String,
+    val endedAt: String,
+    val games: Int,
+)
+
+@Serializable
+data class ResolveResultsRequest(val resultIds: List<String>)
 
 @Serializable
 data class Standing(

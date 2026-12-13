@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.poolminnows.app.api.MatchResult
 import com.poolminnows.app.api.MinnowsApi
+import com.poolminnows.app.api.PlaySession
 import com.poolminnows.app.api.RatingPoint
+import com.poolminnows.app.api.ResultStatus
 import com.poolminnows.app.api.Session
 import com.poolminnows.app.api.Standing
 import com.poolminnows.app.api.SubmitResultRequest
@@ -21,10 +23,15 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
+/** Games recorded against one opponent since they were picked: what you'd tell a friend about tonight. */
+data class Tally(val opponentId: String, val won: Int = 0, val lost: Int = 0)
+
 data class UiState(
     val session: Session? = null,
     val me: Standing? = null,
     val history: List<RatingPoint> = emptyList(),
+    val sessions: List<PlaySession> = emptyList(),
+    val tally: Tally? = null,
     val awaitingMe: List<MatchResult> = emptyList(),
     val submittedByMe: List<MatchResult> = emptyList(),
     val leaderboard: List<Standing> = emptyList(),
@@ -58,26 +65,50 @@ class AppViewModel(
 
     fun refresh() = launchWithApi { api -> refreshNow(api) }
 
+    /**
+     * Records one game. Every game is a single game on the client; the server
+     * groups a run of games against the same opponent into a session.
+     */
     @OptIn(ExperimentalTime::class)
-    fun submit(opponentId: String, myGames: Int, opponentGames: Int, onSent: () -> Unit = {}) = launchWithApi { api ->
-        api.submit(SubmitResultRequest(opponentId.trim(), myGames, opponentGames, Clock.System.now().toString()))
-        _state.update { it.copy(message = "Sent to ${opponentId.trim()} to confirm") }
-        onSent()
+    fun recordGame(opponentId: String, won: Boolean) = launchWithApi { api ->
+        val opponent = opponentId.trim()
+        val result = api.submit(
+            SubmitResultRequest(opponent, myGames = if (won) 1 else 0, opponentGames = if (won) 0 else 1, Clock.System.now().toString()),
+        )
+        // A matched report comes back as the opponent's original, so their name may be on either side.
+        val opponentName = if (result.submittedBy == opponent) result.submittedByName else result.opponentName
+        _state.update { state ->
+            val tally = state.tally?.takeIf { it.opponentId == opponent } ?: Tally(opponent)
+            state.copy(
+                tally = if (won) tally.copy(won = tally.won + 1) else tally.copy(lost = tally.lost + 1),
+                message = if (result.status == ResultStatus.CONFIRMED) {
+                    "$opponentName reported it too. Confirmed."
+                } else {
+                    "Sent to $opponentName to confirm"
+                },
+            )
+        }
+        refreshNow(api)
+        if (result.status == ResultStatus.CONFIRMED) refreshAfterRecalculation(api)
+    }
+
+    /** Confirms or disputes a whole batch, e.g. every game one opponent reported tonight. */
+    fun confirmAll(results: List<MatchResult>) = launchWithApi { api ->
+        api.confirmAll(results.map { it.id })
+        _state.update { it.copy(message = if (results.size == 1) "Confirmed" else "Confirmed ${results.size} games") }
+        refreshNow(api)
+        refreshAfterRecalculation(api)
+    }
+
+    fun disputeAll(results: List<MatchResult>) = launchWithApi { api ->
+        api.disputeAll(results.map { it.id })
+        _state.update { it.copy(message = "Disputed. ${if (results.size == 1) "It" else "They"} won't count.") }
         refreshNow(api)
     }
 
-    fun confirm(result: MatchResult) = launchWithApi { api ->
-        api.confirm(result.id)
-        _state.update { it.copy(message = "Confirmed") }
-        // Ratings are recalculated in the background on the server; give it a moment.
-        refreshNow(api)
+    // Ratings and sessions are recalculated in the background on the server; give it a moment.
+    private suspend fun refreshAfterRecalculation(api: MinnowsApi) {
         delay(RECALCULATION_DELAY_MS)
-        refreshNow(api)
-    }
-
-    fun dispute(result: MatchResult) = launchWithApi { api ->
-        api.dispute(result.id)
-        _state.update { it.copy(message = "Disputed. It won't count.") }
         refreshNow(api)
     }
 
@@ -88,6 +119,7 @@ class AppViewModel(
         val me = _state.value.session?.playerId ?: return@coroutineScope
         val standing = async { api.standing(me) }
         val history = async { api.history(me) }
+        val sessions = async { api.sessions(me) }
         val awaiting = async { api.awaitingMe() }
         val submitted = async { api.submittedByMe() }
         val leaderboard = async { api.leaderboard() }
@@ -95,6 +127,7 @@ class AppViewModel(
             it.copy(
                 me = standing.await(),
                 history = history.await(),
+                sessions = sessions.await(),
                 awaitingMe = awaiting.await(),
                 submittedByMe = submitted.await(),
                 leaderboard = leaderboard.await(),

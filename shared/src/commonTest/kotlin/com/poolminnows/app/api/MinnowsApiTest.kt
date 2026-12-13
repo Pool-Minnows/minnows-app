@@ -31,11 +31,11 @@ class MinnowsApiTest {
     fun `sends player headers and parses standings`() = runTest {
         val standing = api(
             body = """{"playerId":"sam","displayName":"Sam","rating":1216.0,"gamesPlayed":12,
-                "record":{"singleGamesWon":0,"singleGamesLost":0,"matchesWon":1,"matchesLost":0,"gamesWon":7,"gamesLost":5}}""",
+                "record":{"sessionsWon":1,"sessionsLost":0,"sessionsTied":0,"gamesWon":7,"gamesLost":5}}""",
         ).standing("sam")
 
         assertEquals(1216.0, standing.rating)
-        assertEquals(1, standing.record.matchesWon)
+        assertEquals(1, standing.record.sessionsWon)
         val request = requests.single()
         assertEquals("http://api.test/players/sam", request.url.toString())
         assertEquals("sam", request.headers["X-Player-Id"])
@@ -46,7 +46,7 @@ class MinnowsApiTest {
     fun `submits results as json`() = runTest {
         api(
             status = HttpStatusCode.Created,
-            body = """{"id":"r1","submittedBy":"sam","opponent":"alex","submitterGames":7,"opponentGames":5,
+            body = """{"id":"r1","submittedBy":"sam","submittedByName":"Sam","opponent":"alex","opponentName":"Alex","submitterGames":7,"opponentGames":5,
                 "playedAt":"2026-12-12T20:00:00Z","status":"PENDING"}""",
         ).submit(SubmitResultRequest("alex", 7, 5, "2026-12-12T20:00:00Z"))
 
@@ -59,9 +59,18 @@ class MinnowsApiTest {
     }
 
     @Test
+    fun `confirms a batch of results in one request`() = runTest {
+        api(body = "[]").confirmAll(listOf("r1", "r2"))
+
+        val request = requests.single()
+        assertEquals("/results/confirm", request.url.encodedPath)
+        assertEquals("""{"resultIds":["r1","r2"]}""", (request.body as TextContent).text)
+    }
+
+    @Test
     fun `api errors surface the server's message`() = runTest {
         val error = assertFailsWith<ApiException> {
-            api(HttpStatusCode.NotFound, """{"error":"Unknown opponent"}""").confirm("nope")
+            api(HttpStatusCode.NotFound, """{"error":"Unknown opponent"}""").confirmAll(listOf("nope"))
         }
         assertEquals(404, error.status)
         assertEquals("Unknown opponent", error.message)

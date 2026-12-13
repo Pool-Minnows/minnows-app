@@ -45,21 +45,33 @@ class MinnowsApi(session: Session, engine: HttpClientEngine? = null) {
 
     suspend fun history(playerId: String): List<RatingPoint> = client.get("players/$playerId/history").orThrow().body()
 
+    suspend fun sessions(playerId: String): List<PlaySession> = client.get("players/$playerId/sessions").orThrow().body()
+
     suspend fun leaderboard(limit: Int = 50): List<Standing> = client.get("leaderboard?limit=$limit").orThrow().body()
 
     suspend fun awaitingMe(): List<MatchResult> = client.get("results/awaiting-me").orThrow().body()
 
     suspend fun submittedByMe(): List<MatchResult> = client.get("results/submitted").orThrow().body()
 
+    /**
+     * Records a result. If the opponent already reported the same game, the server
+     * confirms it on the spot and the returned result is CONFIRMED.
+     */
     suspend fun submit(request: SubmitResultRequest): MatchResult =
         client.post("results") {
             contentType(ContentType.Application.Json)
             setBody(request)
         }.orThrow().body()
 
-    suspend fun confirm(resultId: String): MatchResult = client.post("results/$resultId/confirm").orThrow().body()
+    suspend fun confirmAll(resultIds: List<String>): List<MatchResult> = resolve("results/confirm", resultIds)
 
-    suspend fun dispute(resultId: String): MatchResult = client.post("results/$resultId/dispute").orThrow().body()
+    suspend fun disputeAll(resultIds: List<String>): List<MatchResult> = resolve("results/dispute", resultIds)
+
+    private suspend fun resolve(path: String, resultIds: List<String>): List<MatchResult> =
+        client.post(path) {
+            contentType(ContentType.Application.Json)
+            setBody(ResolveResultsRequest(resultIds))
+        }.orThrow().body()
 
     fun close() = client.close()
 
