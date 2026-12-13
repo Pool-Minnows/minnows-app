@@ -5,6 +5,8 @@
     <!-- Required by Compose Multiplatform for high refresh rate displays. -->
     <key>CADisableMinimumFrameDurationOnPhone</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Minnows connects to a Minnows server on your local network.</string>
     <key>NSCameraUsageDescription</key>
     <string>Minnows uses the camera to scan your opponent's player code.</string>
     <!-- Lets the simulator reach a local dev API over plain HTTP. -->

@@ -10,6 +10,7 @@ targets:
     type: application
     platform: iOS
     sources: [iosApp]
+    scheme: {}  # a shared scheme, so CI can build with xcodebuild -scheme iosApp
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.poolminnows.app
@@ -18,6 +19,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Minnows
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"]
         OTHER_LDFLAGS: ["$(inherited)", "-framework", "Shared"]
