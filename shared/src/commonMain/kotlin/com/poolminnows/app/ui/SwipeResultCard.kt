@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -57,12 +58,19 @@ fun SwipeResultCard(
     val haptics = LocalHapticFeedback.current
     val enabled = opponent != null
 
-    BoxWithConstraints(modifier.fillMaxWidth().height(260.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = constraints.maxWidth.toFloat()
         val threshold = width * 0.3f
         val progress = (offsetX.value / threshold).coerceIn(-1f, 1f)
-        val surface = MaterialTheme.colorScheme.surfaceContainerHigh
         val tint = if (progress >= 0) MinnowsColors.Win else MinnowsColors.Loss
+        // The cloth stays green; the rail lights up and a stamp fades in instead
+        // (tinting green felt toward coral just turns it brown).
+        val cloth = if (enabled) {
+            Brush.radialGradient(listOf(MinnowsColors.ClothLight, MinnowsColors.ClothDark))
+        } else {
+            Brush.radialGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer))
+        }
+        val rail = if (enabled) lerp(MinnowsColors.Rail, tint, abs(progress)) else MaterialTheme.colorScheme.outlineVariant
 
         // Revealed behind the card as it slides away.
         Row(
@@ -80,8 +88,8 @@ fun SwipeResultCard(
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .graphicsLayer { rotationZ = progress * 6f }
                 .clip(CardShape)
-                .background(lerp(surface, tint, abs(progress) * 0.35f))
-                .border(2.dp, lerp(MaterialTheme.colorScheme.outlineVariant, tint, abs(progress)), CardShape)
+                .background(cloth)
+                .border(6.dp, rail, CardShape)
                 .pointerInput(enabled, width) {
                     if (!enabled) return@pointerInput
                     var pastThreshold = false
@@ -100,7 +108,7 @@ fun SwipeResultCard(
                                         onLost()
                                         offsetX.snapTo(0f)
                                     }
-                                    else -> offsetX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                    else -> offsetX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy * 2))
                                 }
                             }
                         },
@@ -117,6 +125,20 @@ fun SwipeResultCard(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            if (enabled) {
+                Text(
+                    if (progress >= 0) "I WON" else "I LOST",
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Black,
+                    color = tint,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 36.dp)
+                        .graphicsLayer { alpha = abs(progress); rotationZ = -progress * 8f }
+                        .border(4.dp, tint, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (opponent == null) {
                     Text("Pick an opponent", style = MaterialTheme.typography.titleLarge)
@@ -126,11 +148,11 @@ fun SwipeResultCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Text("vs", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(opponent, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                        Text("← I lost", color = MinnowsColors.Loss, style = MaterialTheme.typography.labelLarge)
-                        Text("I won →", color = MinnowsColors.Win, style = MaterialTheme.typography.labelLarge)
+                    Text("Game over?", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f))
+                    Text("Swipe the result", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                        Text("← I lost", color = Color(0xFFFFC2B8), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("I won →", color = Color(0xFFB8FFE6), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -139,7 +161,7 @@ fun SwipeResultCard(
 }
 
 @Composable
-private fun ResultLabel(text: String, color: androidx.compose.ui.graphics.Color, visible: Boolean) {
+private fun ResultLabel(text: String, color: Color, visible: Boolean) {
     Text(
         text,
         color = color,

@@ -32,6 +32,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
             implementation(libs.compose.material3)
+            implementation(libs.compose.backhandler) // system back closes Profile
             api(libs.lifecycle.viewmodel.compose) // AppViewModel is part of shared's public API
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
@@ -40,17 +41,21 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.qrose)      // draws QR codes
             implementation(libs.easyqrscan) // camera QR scanning (Android, iOS)
+            implementation(libs.settings)   // keeps you logged in
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.ktor.client.mock)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.settings.test)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.settings.noarg)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.settings.noarg)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

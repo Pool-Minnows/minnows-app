@@ -29,10 +29,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.poolminnows.app.UiState
+import com.poolminnows.app.api.MatchResult
+import com.poolminnows.app.api.PlaySession
+import com.poolminnows.app.api.RatingPoint
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlin.math.roundToInt
 
 @Composable
-fun MeScreen(state: UiState) {
+fun MeScreen(state: UiState, onConfirm: (List<MatchResult>) -> Unit, onDispute: (List<MatchResult>) -> Unit) {
     val me = state.me
     val playerId = state.session?.playerId.orEmpty()
     val displayName = me?.displayName ?: playerId
@@ -41,59 +48,125 @@ fun MeScreen(state: UiState) {
     if (showCode) MyCodeDialog(playerId, displayName, onDismiss = { showCode = false })
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Spacer(Modifier.height(8.dp))
-            // Rating card: a soft felt-to-cloth gradient gives the screen its one bit of colour.
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(
-                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surfaceContainerHigh)),
-                ).padding(20.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(displayName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(
-                            me?.rating?.roundToInt()?.toString() ?: "—",
-                            style = MaterialTheme.typography.displayMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text("${me?.gamesPlayed ?: 0} games rated", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    FilledTonalButton(onClick = { showCode = true }) { Text("My code") }
-                }
-            }
-        }
+        item { Spacer(Modifier.height(4.dp)) }
+
+        // Games an opponent reported that you didn't: only shown when there's something to answer.
+        val reports = state.awaitingMe.groupBy { it.submittedBy }.values.toList()
+        items(reports, key = { "report-" + it.first().submittedBy }) { games -> ReportCard(games, onConfirm, onDispute) }
+
+        item { RatingCard(state, displayName, onShowCode = { showCode = true }) }
+
         me?.record?.let { record ->
             item {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Record", style = MaterialTheme.typography.titleMedium)
-                        StatRow("Single games", "${record.singleGamesWon}–${record.singleGamesLost}")
-                        StatRow("Matches", "${record.matchesWon}–${record.matchesLost}")
-                        StatRow("Racks", "${record.gamesWon}–${record.gamesLost}")
+                        StatRow("Sessions", "${record.sessionsWon}–${record.sessionsLost}" + if (record.sessionsTied > 0) "–${record.sessionsTied}" else "")
+                        StatRow("Games", "${record.gamesWon}–${record.gamesLost}")
                     }
                 }
             }
         }
         if (state.submittedByMe.isNotEmpty()) {
             item { SectionTitle("Waiting for your opponent") }
-            items(state.submittedByMe, key = { it.id }) { result ->
-                StatRow("vs ${result.opponent}", "You ${result.submitterGames}–${result.opponentGames}", MaterialTheme.colorScheme.secondary)
+            items(state.submittedByMe.groupBy { it.opponent }.values.toList(), key = { "pending-" + it.first().opponent }) { games ->
+                val won = games.sumOf { it.submitterGames }
+                val lost = games.sumOf { it.opponentGames }
+                StatRow(
+                    "vs ${games.first().opponentName}",
+                    "${games.size} game${if (games.size > 1) "s" else ""} · $won–$lost",
+                    MaterialTheme.colorScheme.secondary,
+                )
             }
         }
-        item { SectionTitle("Rating history") }
-        if (state.history.isEmpty()) {
-            item { Text("No confirmed results yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+        item { SectionTitle("Sessions") }
+        if (state.sessions.isEmpty()) {
+            item { Text("No confirmed games yet. Record one from the Record tab.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        items(state.history.asReversed(), key = { it.matchId }) { point ->
-            val delta = (point.after - point.before).roundToInt()
-            StatRow(
-                point.playedAt.take(10),
-                "${point.after.roundToInt()}  (${if (delta >= 0) "+" else ""}$delta)",
-                if (delta >= 0) MinnowsColors.Win else MinnowsColors.Loss,
-            )
-        }
+        items(state.sessions, key = { "session-" + it.id }) { session -> SessionRow(session) }
         item { Spacer(Modifier.height(16.dp)) }
     }
+}
+
+@Composable
+private fun RatingCard(state: UiState, displayName: String, onShowCode: () -> Unit) {
+    val me = state.me
+    // Starting rating, then the rating after each game, oldest first.
+    val ratings = state.history.firstOrNull()?.let { first -> listOf(first.before) + state.history.map { it.after } }.orEmpty()
+    val monthChange = changeSince(state.history, days = 30)
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(
+            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surfaceContainerHigh)),
+        ).padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(displayName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        me?.rating?.roundToInt()?.toString() ?: "—",
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    monthChange?.let { change ->
+                        Text(
+                            "${signed(change)} this month",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (change >= 0) MinnowsColors.Win else MinnowsColors.Loss,
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                    }
+                }
+                Text("${me?.gamesPlayed ?: 0} games rated", style = MaterialTheme.typography.bodyMedium)
+            }
+            FilledTonalButton(onClick = onShowCode) { Text("My code") }
+        }
+        RatingChart(ratings, MinnowsColors.Felt, Modifier.fillMaxWidth().height(96.dp).padding(top = 12.dp))
+    }
+}
+
+@Composable
+private fun SessionRow(session: PlaySession) {
+    val color = when (session.outcome) {
+        "WON" -> MinnowsColors.Win
+        "LOST" -> MinnowsColors.Loss
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("vs ${session.opponentName}", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "${session.startedAt.take(10)} · ${session.games} game${if (session.games == 1) "" else "s"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("${session.myGames}–${session.theirGames}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
+            val change = session.ratingChange.roundToInt()
+            Text(
+                "${signed(change)} rating",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (change >= 0) MinnowsColors.Win.copy(alpha = 0.8f) else MinnowsColors.Loss.copy(alpha = 0.8f),
+            )
+        }
+    }
+}
+
+private fun signed(value: Int) = if (value >= 0) "+$value" else "$value"
+
+/** Rating change over the last [days] days, or null if no games were rated in that time. */
+@OptIn(ExperimentalTime::class)
+private fun changeSince(history: List<RatingPoint>, days: Int): Int? {
+    val since = Clock.System.now() - days.days
+    val recent = history.filter { runCatching { Instant.parse(it.playedAt) >= since }.getOrDefault(false) }
+    if (recent.isEmpty()) return null
+    return (recent.last().after - recent.first().before).roundToInt()
 }
