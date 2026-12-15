@@ -36,6 +36,11 @@ The server returns a login token, which the app keeps (in the Keychain on iOS, a
 storage on Android and desktop) so you stay logged in. Profile (top right) changes the
 display name and password and logs out.
 
+## CI
+
+Every pull request runs `CI / test` (shared tests, Android and desktop builds, iOS Kotlin
+compile) and `iOS build / ipa`. Both must pass to merge to `main`.
+
 ## Logo and icons
 
 The logo (a pool ball with a minnow in its number circle) is defined once, in
@@ -51,9 +56,9 @@ and ImageMagick.
 ## iPhone (without a Mac)
 
 GitHub Actions builds an unsigned `Minnows.ipa` on a hosted Mac
-(`.github/workflows/ios.yml`). It runs on pushes to `main` and `sessions` that touch
-the app, or by hand from the Actions tab (**iOS build → Run workflow**, which needs the
-workflow on `main`). Download **Minnows-ipa** from the run's Artifacts and unzip it.
+(`.github/workflows/ios.yml`). It runs on every pull request and on `main`, or by hand
+from the Actions tab (**iOS build → Run workflow**). Download **Minnows-ipa** from the
+run's Artifacts and unzip it.
 
 Install it from Linux with [Impactor](https://github.com/claration/impactor) (an AppImage):
 
