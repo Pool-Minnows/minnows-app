@@ -31,12 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.poolminnows.app.ui.MeScreen
 import com.poolminnows.app.ui.MinnowsLogo
 import com.poolminnows.app.ui.MinnowsTheme
+import com.poolminnows.app.ui.ProfileScreen
 import com.poolminnows.app.ui.RankingsScreen
 import com.poolminnows.app.ui.RecordScreen
 import com.poolminnows.app.ui.SignInScreen
@@ -56,7 +59,12 @@ fun App(viewModel: AppViewModel = viewModel { AppViewModel() }) {
         // Without this, screens outside a Scaffold sit on the platform's default (light) window background.
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (session == null) {
-                SignInScreen(onSignIn = { id, name -> viewModel.signIn(id, name) })
+                SignInScreen(
+                    busy = state.authBusy,
+                    error = state.authError,
+                    onLogIn = viewModel::logIn,
+                    onSignUp = viewModel::signUp,
+                )
             } else {
                 SignedIn(state, viewModel)
             }
@@ -64,10 +72,12 @@ fun App(viewModel: AppViewModel = viewModel { AppViewModel() }) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SignedIn(state: UiState, viewModel: AppViewModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.Me) }
+    var showProfile by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showProfile) { showProfile = false }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -80,20 +90,29 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (showProfile) TextButton(onClick = { showProfile = false }) { Text("‹ Back") }
+                },
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Image(MinnowsLogo, contentDescription = null, modifier = Modifier.size(30.dp))
-                        Text("Minnows")
+                    if (showProfile) {
+                        Text("Profile")
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(MinnowsLogo, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Text("Minnows")
+                        }
                     }
                 },
                 actions = {
-                    TextButton(onClick = viewModel::refresh) { Text("Refresh") }
-                    TextButton(onClick = viewModel::signOut) { Text("Sign out") }
+                    if (!showProfile) {
+                        TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+                        TextButton(onClick = { showProfile = true }) { Text("Profile") }
+                    }
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
+            if (!showProfile) NavigationBar {
                 Tab.entries.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
@@ -114,7 +133,15 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
+            if (showProfile) {
+                ProfileScreen(
+                    session = state.session!!,
+                    busy = state.loading,
+                    onSaveDisplayName = viewModel::updateDisplayName,
+                    onChangePassword = viewModel::changePassword,
+                    onLogOut = viewModel::logOut,
+                )
+            } else when (tab) {
                 Tab.Me -> MeScreen(state, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
                 Tab.Record -> RecordScreen(state.tally, onGame = viewModel::recordGame)
                 Tab.Rankings -> RankingsScreen(state)

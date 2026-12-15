@@ -29,10 +29,12 @@ answers on the home LAN and on Tailscale, so the device needs Tailscale switched
 
 Needs JDK 21. Android builds also need the Android SDK (`local.properties` with `sdk.dir=...`, or `ANDROID_HOME`).
 
-## Sign-in
+## Accounts
 
-Until minnows-api has real login, the app signs in with a player id only
-(the API's dev auth), which is why the server is reachable only over Tailscale.
+Players create an account with a username (their player id) and password, or log in.
+The server returns a login token, which the app keeps (in the Keychain on iOS, app-private
+storage on Android and desktop) so you stay logged in. Profile (top right) changes the
+display name and password and logs out.
 
 ## Logo and icons
 

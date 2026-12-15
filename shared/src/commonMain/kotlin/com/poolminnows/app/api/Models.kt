@@ -77,3 +77,21 @@ data class RatingPoint(
 
 @Serializable
 data class ErrorResponse(val error: String)
+
+@Serializable
+data class SignupRequest(val username: String, val password: String, val displayName: String? = null)
+
+@Serializable
+data class LoginRequest(val username: String, val password: String)
+
+@Serializable
+data class AuthResponse(val token: String, val playerId: String, val displayName: String)
+
+@Serializable
+data class Profile(val playerId: String, val displayName: String)
+
+@Serializable
+data class UpdateProfileRequest(val displayName: String)
+
+@Serializable
+data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)

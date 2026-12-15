@@ -9,21 +9,11 @@ import androidx.compose.ui.window.rememberWindowState
 import com.poolminnows.app.ui.MinnowsAppIcon
 
 /**
- * Desktop window sized like a phone, for quick local development against the API.
- * Set MINNOWS_PLAYER (and optionally MINNOWS_NAME, MINNOWS_SERVER) to skip the sign-in screen.
+ * Desktop window sized like a phone, for quick local development.
+ * MINNOWS_SERVER points it at another API, e.g. http://localhost:8080 for `./gradlew runDev`.
  */
 fun main() = application {
-    val viewModel = remember {
-        AppViewModel().apply {
-            System.getenv("MINNOWS_PLAYER")?.let { player ->
-                signIn(
-                    playerId = player,
-                    displayName = System.getenv("MINNOWS_NAME") ?: player,
-                    serverUrl = System.getenv("MINNOWS_SERVER") ?: SERVER_URL,
-                )
-            }
-        }
-    }
+    val viewModel = remember { AppViewModel(serverUrl = System.getenv("MINNOWS_SERVER") ?: SERVER_URL) }
     Window(
         onCloseRequest = ::exitApplication,
         title = "Minnows",
