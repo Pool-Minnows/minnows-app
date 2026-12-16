@@ -62,8 +62,12 @@ fun App(viewModel: AppViewModel = viewModel { AppViewModel() }) {
                 SignInScreen(
                     busy = state.authBusy,
                     error = state.authError,
+                    notice = state.authNotice,
                     onLogIn = viewModel::logIn,
                     onSignUp = viewModel::signUp,
+                    onRequestReset = viewModel::requestReset,
+                    onResetPassword = viewModel::resetPassword,
+                    onClearMessages = viewModel::clearAuthMessages,
                 )
             } else {
                 SignedIn(state, viewModel)
@@ -136,8 +140,10 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
             if (showProfile) {
                 ProfileScreen(
                     session = state.session!!,
+                    email = state.email,
                     busy = state.loading,
                     onSaveDisplayName = viewModel::updateDisplayName,
+                    onSaveEmail = viewModel::updateEmail,
                     onChangePassword = viewModel::changePassword,
                     onLogOut = viewModel::logOut,
                 )

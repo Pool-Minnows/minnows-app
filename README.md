@@ -34,7 +34,8 @@ Needs JDK 21. Android builds also need the Android SDK (`local.properties` with 
 Players create an account with a username (their player id) and password, or log in.
 The server returns a login token, which the app keeps (in the Keychain on iOS, app-private
 storage on Android and desktop) so you stay logged in. Profile (top right) changes the
-display name and password and logs out.
+display name, email and password and logs out. An email (optional, at sign-up or in
+Profile) lets you reset a forgotten password: "Forgot password?" emails a 6-digit code.
 
 ## CI
 

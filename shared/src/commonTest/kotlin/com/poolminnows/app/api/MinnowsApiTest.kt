@@ -109,6 +109,34 @@ class MinnowsApiTest {
     }
 
     @Test
+    fun `requests a reset code and sets a new password with it`() = runTest {
+        val message = auth(HttpStatusCode.Accepted, """{"message":"Code sent"}""").requestReset("sam")
+        assertEquals("Code sent", message)
+        assertEquals("/auth/reset", requests.last().url.encodedPath)
+        assertEquals("""{"username":"sam"}""", (requests.last().body as TextContent).text)
+
+        val response = auth(body = """{"token":"t2","playerId":"sam","displayName":"Sam"}""")
+            .resetPassword(ResetPasswordRequest("sam", "123456", "new password"))
+        assertEquals("t2", response.token)
+        val request = requests.last()
+        assertEquals("/auth/reset/confirm", request.url.encodedPath)
+        assertEquals(null, request.headers[HttpHeaders.Authorization])
+        assertEquals("""{"username":"sam","code":"123456","newPassword":"new password"}""", (request.body as TextContent).text)
+    }
+
+    @Test
+    fun `updates the email with the password`() = runTest {
+        val profile = api(body = """{"playerId":"sam","displayName":"Sam","email":"sam@example.com"}""")
+            .updateEmail("sam@example.com", "secret pw")
+
+        assertEquals("sam@example.com", profile.email)
+        val request = requests.single()
+        assertEquals(HttpMethod.Put, request.method)
+        assertEquals("/me/email", request.url.encodedPath)
+        assertEquals("""{"email":"sam@example.com","currentPassword":"secret pw"}""", (request.body as TextContent).text)
+    }
+
+    @Test
     fun `the token is kept out of logs`() {
         assertTrue("tok123" !in session.toString())
     }
