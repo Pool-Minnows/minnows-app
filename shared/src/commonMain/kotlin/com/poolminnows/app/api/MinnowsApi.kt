@@ -84,6 +84,13 @@ class MinnowsApi(session: Session, engine: HttpClientEngine? = null) {
             setBody(UpdateProfileRequest(displayName))
         }.orThrow().body()
 
+    /** Sets the address reset codes go to; null or blank removes it. */
+    suspend fun updateEmail(email: String?, currentPassword: String): Profile =
+        client.put("me/email") {
+            contentType(ContentType.Application.Json)
+            setBody(UpdateEmailRequest(email, currentPassword))
+        }.orThrow().body()
+
     /** Also logs out every other device. */
     suspend fun changePassword(current: String, new: String) {
         client.post("me/password") {
@@ -118,6 +125,20 @@ class MinnowsAuth(serverUrl: String, engine: HttpClientEngine? = null) {
 
     suspend fun login(request: LoginRequest): AuthResponse =
         client.post("auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.orThrow().body()
+
+    /** Asks for a reset code by email. Returns the server's message; it doesn't say whether the account exists. */
+    suspend fun requestReset(username: String): String =
+        client.post("auth/reset") {
+            contentType(ContentType.Application.Json)
+            setBody(ResetRequest(username))
+        }.orThrow().body<ResetRequestedResponse>().message
+
+    /** Sets a new password with the emailed code; logs out every device and logs this one in. */
+    suspend fun resetPassword(request: ResetPasswordRequest): AuthResponse =
+        client.post("auth/reset/confirm") {
             contentType(ContentType.Application.Json)
             setBody(request)
         }.orThrow().body()

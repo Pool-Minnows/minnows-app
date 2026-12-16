@@ -24,6 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -31,12 +33,14 @@ import com.poolminnows.app.MAX_DISPLAY_NAME
 import com.poolminnows.app.MIN_PASSWORD
 import com.poolminnows.app.api.Session
 
-/** Your account: display name, password, log out. */
+/** Your account: display name, reset email, password, log out. */
 @Composable
 fun ProfileScreen(
     session: Session,
+    email: String?,
     busy: Boolean,
     onSaveDisplayName: (String) -> Unit,
+    onSaveEmail: (email: String, currentPassword: String, onSaved: () -> Unit) -> Unit,
     onChangePassword: (current: String, new: String, onChanged: () -> Unit) -> Unit,
     onLogOut: () -> Unit,
 ) {
@@ -65,6 +69,30 @@ fun ProfileScreen(
                 enabled = !busy && trimmed.isNotEmpty() && trimmed != session.displayName,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Save") }
+        }
+
+        ProfileCard("Email") {
+            var address by rememberSaveable(email) { mutableStateOf(email.orEmpty()) }
+            var current by rememberSaveable { mutableStateOf("") }
+            val trimmed = address.trim()
+            val valid = trimmed.isEmpty() || EMAIL.matches(trimmed)
+            OutlinedTextField(
+                address, { address = it },
+                label = { Text("Email") },
+                supportingText = {
+                    Text(if (email == null) "Add one so you can reset your password if you forget it." else "Where password reset codes go. Leave blank to remove.")
+                },
+                isError = !valid,
+                keyboardOptions = EmailKeyboard,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+            )
+            PasswordField(current, { current = it }, label = "Current password", contentType = ContentType.Password)
+            Button(
+                onClick = { onSaveEmail(trimmed, current) { current = "" } },
+                enabled = !busy && valid && current.isNotEmpty() && trimmed != email.orEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save email") }
         }
 
         ProfileCard("Password") {

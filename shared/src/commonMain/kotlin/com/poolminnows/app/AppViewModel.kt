@@ -10,6 +10,7 @@ import com.poolminnows.app.api.MinnowsAuth
 import com.poolminnows.app.api.MinnowsApi
 import com.poolminnows.app.api.PlaySession
 import com.poolminnows.app.api.RatingPoint
+import com.poolminnows.app.api.ResetPasswordRequest
 import com.poolminnows.app.api.ResultStatus
 import com.poolminnows.app.api.Session
 import com.poolminnows.app.api.SignupRequest
@@ -40,11 +41,15 @@ data class UiState(
     val awaitingMe: List<MatchResult> = emptyList(),
     val submittedByMe: List<MatchResult> = emptyList(),
     val leaderboard: List<Standing> = emptyList(),
+    /** Where password reset codes go, if set. */
+    val email: String? = null,
     val loading: Boolean = false,
     /** Logging in or signing up is in progress. */
     val authBusy: Boolean = false,
     /** Why the last log-in or sign-up failed, shown on that screen. */
     val authError: String? = null,
+    /** Good news on the sign-in screen, e.g. "we've sent a code". */
+    val authNotice: String? = null,
     /** A one-off message for a snackbar; cleared once shown. */
     val message: String? = null,
 )
@@ -68,19 +73,40 @@ class AppViewModel(
     fun logIn(username: String, password: String) =
         authenticate { it.login(LoginRequest(username.trim().lowercase(), password)) }
 
-    fun signUp(username: String, password: String, displayName: String) =
-        authenticate { it.signup(SignupRequest(username.trim().lowercase(), password, displayName.trim().ifEmpty { null })) }
+    fun signUp(username: String, password: String, displayName: String, email: String = "") =
+        authenticate {
+            it.signup(
+                SignupRequest(username.trim().lowercase(), password, displayName.trim().ifEmpty { null }, email.trim().ifEmpty { null }),
+            )
+        }
 
-    private fun authenticate(call: suspend (MinnowsAuth) -> AuthResponse) {
+    /** Emails a reset code; [onSent] moves the screen on to entering it. */
+    fun requestReset(username: String, onSent: () -> Unit) = withAuth { auth ->
+        val message = auth.requestReset(username.trim().lowercase())
+        _state.update { it.copy(authBusy = false, authNotice = message) }
+        onSent()
+    }
+
+    fun resetPassword(username: String, code: String, newPassword: String) =
+        authenticate { it.resetPassword(ResetPasswordRequest(username.trim().lowercase(), code.trim(), newPassword)) }
+
+    fun clearAuthMessages() = _state.update { it.copy(authError = null, authNotice = null) }
+
+    private fun authenticate(call: suspend (MinnowsAuth) -> AuthResponse) = withAuth { auth ->
+        val response = call(auth)
+        val session = Session(serverUrl, response.playerId, response.displayName, response.token)
+        store.save(session)
+        start(session)
+    }
+
+    /** A call made before logging in, with the sign-in screen's busy and error state. */
+    private fun withAuth(block: suspend (MinnowsAuth) -> Unit) {
         if (_state.value.authBusy) return
-        _state.update { it.copy(authBusy = true, authError = null) }
+        _state.update { it.copy(authBusy = true, authError = null, authNotice = null) }
         viewModelScope.launch {
             val auth = MinnowsAuth(serverUrl, engine)
             try {
-                val response = call(auth)
-                val session = Session(serverUrl, response.playerId, response.displayName, response.token)
-                store.save(session)
-                start(session)
+                block(auth)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -126,6 +152,12 @@ class AppViewModel(
         store.save(session)
         _state.update { it.copy(session = session, message = "Display name saved") }
         refreshNow(api)
+    }
+
+    fun updateEmail(email: String, currentPassword: String, onSaved: () -> Unit) = launchWithApi { api ->
+        val profile = api.updateEmail(email.trim().ifEmpty { null }, currentPassword)
+        onSaved()
+        _state.update { it.copy(email = profile.email, message = if (profile.email == null) "Email removed" else "Email saved") }
     }
 
     fun changePassword(current: String, new: String, onChanged: () -> Unit) = launchWithApi { api ->
@@ -194,6 +226,7 @@ class AppViewModel(
         val awaiting = async { api.awaitingMe() }
         val submitted = async { api.submittedByMe() }
         val leaderboard = async { api.leaderboard() }
+        val profile = async { api.profile() }
         _state.update {
             it.copy(
                 me = standing.await(),
@@ -202,6 +235,7 @@ class AppViewModel(
                 awaitingMe = awaiting.await(),
                 submittedByMe = submitted.await(),
                 leaderboard = leaderboard.await(),
+                email = profile.await().email,
             )
         }
     }

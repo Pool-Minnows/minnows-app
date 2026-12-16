@@ -40,25 +40,46 @@ import androidx.compose.ui.unit.dp
 import com.poolminnows.app.MIN_PASSWORD
 import com.poolminnows.app.USERNAME
 
-/** Log in, or create an account. */
+private enum class Mode { LogIn, SignUp, Forgot, Reset }
+
+/** Log in, create an account, or reset a forgotten password with an emailed code. */
 @Composable
 fun SignInScreen(
     busy: Boolean,
     error: String?,
+    notice: String?,
     onLogIn: (username: String, password: String) -> Unit,
-    onSignUp: (username: String, password: String, displayName: String) -> Unit,
+    onSignUp: (username: String, password: String, displayName: String, email: String) -> Unit,
+    onRequestReset: (username: String, onSent: () -> Unit) -> Unit,
+    onResetPassword: (username: String, code: String, newPassword: String) -> Unit,
+    onClearMessages: () -> Unit,
 ) {
-    var creating by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(Mode.LogIn) }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    val go = { to: Mode -> onClearMessages(); password = ""; code = ""; mode = to }
 
+    val newPassword = mode == Mode.SignUp || mode == Mode.Reset
     val validUsername = USERNAME.matches(username.trim().lowercase())
-    val validPassword = if (creating) password.length >= MIN_PASSWORD else password.isNotEmpty()
-    val canSubmit = !busy && validUsername && validPassword
+    val validPassword = if (newPassword) password.length >= MIN_PASSWORD else password.isNotEmpty()
+    val validEmail = email.isBlank() || EMAIL.matches(email.trim())
+    val canSubmit = !busy && validUsername && when (mode) {
+        Mode.LogIn -> validPassword
+        Mode.SignUp -> validPassword && validEmail
+        Mode.Forgot -> true
+        Mode.Reset -> validPassword && code.trim().length == 6
+    }
     val submit = {
         if (canSubmit) {
-            if (creating) onSignUp(username, password, name) else onLogIn(username, password)
+            when (mode) {
+                Mode.LogIn -> onLogIn(username, password)
+                Mode.SignUp -> onSignUp(username, password, name, email)
+                Mode.Forgot -> onRequestReset(username) { mode = Mode.Reset }
+                Mode.Reset -> onResetPassword(username, code, password)
+            }
         }
     }
 
@@ -69,7 +90,12 @@ fun SignInScreen(
         Image(MinnowsLogo, contentDescription = "Minnows logo", modifier = Modifier.size(96.dp))
         Text("Minnows", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(
-            if (creating) "Create your account." else "Track your pool record and rating.",
+            when (mode) {
+                Mode.LogIn -> "Track your pool record and rating."
+                Mode.SignUp -> "Create your account."
+                Mode.Forgot -> "We'll email a reset code to the address on your account."
+                Mode.Reset -> "Enter the 6-digit code from the email and choose a new password."
+            },
             style = MaterialTheme.typography.bodyLarge,
         )
         Spacer(Modifier.height(12.dp))
@@ -77,17 +103,19 @@ fun SignInScreen(
         OutlinedTextField(
             username, { username = it.trim().lowercase() },
             label = { Text("Username") },
-            supportingText = if (creating) {
+            supportingText = if (mode == Mode.SignUp) {
                 { Text("3–32 letters, numbers, - or _. Opponents use it to find you.") }
             } else {
                 null
             },
-            isError = creating && username.isNotEmpty() && !validUsername,
-            keyboardOptions = PlayerIdKeyboard.copy(imeAction = ImeAction.Next),
+            isError = mode == Mode.SignUp && username.isNotEmpty() && !validUsername,
+            enabled = mode != Mode.Reset,
+            keyboardOptions = PlayerIdKeyboard.copy(imeAction = if (mode == Mode.Forgot) ImeAction.Done else ImeAction.Next),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
         )
-        if (creating) {
+        if (mode == Mode.SignUp) {
             OutlinedTextField(
                 name, { name = it },
                 label = { Text("Display name (optional)") },
@@ -96,30 +124,75 @@ fun SignInScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
             )
+            OutlinedTextField(
+                email, { email = it },
+                label = { Text("Email (optional)") },
+                supportingText = { Text("Only used to reset your password if you forget it.") },
+                isError = !validEmail,
+                keyboardOptions = EmailKeyboard,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+            )
         }
-        PasswordField(
-            password, { password = it },
-            label = "Password",
-            supportingText = if (creating) "At least $MIN_PASSWORD characters." else null,
-            isError = creating && password.isNotEmpty() && !validPassword,
-            contentType = if (creating) ContentType.NewPassword else ContentType.Password,
-            onDone = submit,
-        )
+        if (mode == Mode.Reset) {
+            OutlinedTextField(
+                code, { input -> code = input.filter(Char::isDigit).take(6) },
+                label = { Text("Code") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
+            )
+        }
+        if (mode != Mode.Forgot) {
+            PasswordField(
+                password, { password = it },
+                label = if (mode == Mode.Reset) "New password" else "Password",
+                supportingText = if (newPassword) "At least $MIN_PASSWORD characters." else null,
+                isError = newPassword && password.isNotEmpty() && !validPassword,
+                contentType = if (newPassword) ContentType.NewPassword else ContentType.Password,
+                onDone = submit,
+            )
+        }
 
+        notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 
         Button(onClick = submit, enabled = canSubmit, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
-                Text(if (creating) "Create account" else "Log in")
+                Text(
+                    when (mode) {
+                        Mode.LogIn -> "Log in"
+                        Mode.SignUp -> "Create account"
+                        Mode.Forgot -> "Email me a code"
+                        Mode.Reset -> "Set new password"
+                    },
+                )
             }
         }
-        TextButton(onClick = { creating = !creating }, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (creating) "Already have an account? Log in" else "New here? Create an account")
+        val center = Modifier.align(Alignment.CenterHorizontally)
+        when (mode) {
+            Mode.LogIn -> {
+                TextButton(onClick = { go(Mode.Forgot) }, enabled = !busy, modifier = center) { Text("Forgot password?") }
+                TextButton(onClick = { go(Mode.SignUp) }, enabled = !busy, modifier = center) { Text("New here? Create an account") }
+            }
+            Mode.SignUp -> TextButton(onClick = { go(Mode.LogIn) }, enabled = !busy, modifier = center) {
+                Text("Already have an account? Log in")
+            }
+            Mode.Forgot -> TextButton(onClick = { go(Mode.LogIn) }, enabled = !busy, modifier = center) { Text("Back to log in") }
+            Mode.Reset -> {
+                TextButton(onClick = { go(Mode.Forgot) }, enabled = !busy, modifier = center) { Text("No email? Send another code") }
+                TextButton(onClick = { go(Mode.LogIn) }, enabled = !busy, modifier = center) { Text("Back to log in") }
+            }
         }
     }
 }
+
+/** Loose check, like the server's: something@something.something. */
+val EMAIL = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")
+
+val EmailKeyboard = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next)
 
 @Composable
 fun PasswordField(
