@@ -17,8 +17,8 @@ desktopApp/  Desktop window, phone-sized, for development
 ## Running
 
 The app talks to one server, built in as `SERVER_URL` in `shared/.../Platform.kt`:
-`https://minnows-api.brgdev.xyz`, the API running on talos. For now that address only
-answers on the home LAN and on Tailscale, so the device needs Tailscale switched on.
+`https://minnows-api.brgdev.xyz`, the API running on talos, public through a Cloudflare Tunnel.
+No VPN or Tailscale is needed.
 
 | Platform | Command | Notes |
 |---|---|---|
@@ -71,5 +71,3 @@ Install it from Linux with [Impactor](https://github.com/claration/impactor) (an
 4. Settings → Privacy & Security → **Developer Mode** → on (the phone restarts).
 
 With a free Apple ID the app stops opening after 7 days; install it again to refresh it.
-
-Turn on Tailscale on the phone so it can reach the server.

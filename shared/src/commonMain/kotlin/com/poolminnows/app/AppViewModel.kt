@@ -268,7 +268,7 @@ class AppViewModel(
 
         fun describe(e: Exception): String =
             if (e is ApiException) e.message ?: "Something went wrong"
-            // Anything else is a network failure. While the server is Tailscale-only, that's the usual cause.
-            else "Can't reach the Minnows server. Check your connection and that Tailscale is on."
+            // Anything else is a network failure.
+            else "Can't reach the Minnows server. Check your internet connection and try again."
     }
 }
