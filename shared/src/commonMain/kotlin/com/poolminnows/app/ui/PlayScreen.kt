@@ -38,7 +38,7 @@ import com.poolminnows.app.canScanQrCodes
  * card counts tonight's games against the current opponent.
  */
 @Composable
-fun RecordScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit) {
+fun PlayScreen(tally: Tally?, onGame: (opponent: String, won: Boolean) -> Unit) {
     var opponent by rememberSaveable { mutableStateOf("") }
     var scanning by rememberSaveable { mutableStateOf(false) }
     val opponentId = opponent.trim().takeIf { PLAYER_ID.matches(it) }

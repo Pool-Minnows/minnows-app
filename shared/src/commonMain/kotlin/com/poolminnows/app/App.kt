@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -20,7 +22,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,18 +36,21 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.poolminnows.app.ui.MeScreen
+import com.poolminnows.app.ui.BackIcon
+import com.poolminnows.app.ui.GearIcon
 import com.poolminnows.app.ui.MinnowsLogo
 import com.poolminnows.app.ui.MinnowsTheme
+import com.poolminnows.app.ui.PlayScreen
 import com.poolminnows.app.ui.ProfileScreen
 import com.poolminnows.app.ui.RankingsScreen
-import com.poolminnows.app.ui.RecordScreen
+import com.poolminnows.app.ui.SettingsScreen
 import com.poolminnows.app.ui.SignInScreen
 
 enum class Tab(val label: String, val symbol: String) {
-    Me("Me", "●"),
-    Record("Record", "+"),
+    Profile("Profile", "●"),
+    Play("Play", "+"),
     Rankings("Rankings", "#"),
 }
 
@@ -55,6 +59,12 @@ fun App(viewModel: AppViewModel = viewModel { AppViewModel() }) {
     MinnowsTheme {
         val state by viewModel.state.collectAsState()
         val session = state.session
+
+        // Live updates while the app is on screen; none in the background.
+        LifecycleStartEffect(viewModel) {
+            viewModel.onScreen()
+            onStopOrDispose { viewModel.offScreen() }
+        }
 
         // Without this, screens outside a Scaffold sit on the platform's default (light) window background.
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -79,9 +89,9 @@ fun App(viewModel: AppViewModel = viewModel { AppViewModel() }) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SignedIn(state: UiState, viewModel: AppViewModel) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Me) }
-    var showProfile by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showProfile) { showProfile = false }
+    var tab by rememberSaveable { mutableStateOf(Tab.Profile) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showSettings) { showSettings = false }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -95,11 +105,11 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (showProfile) TextButton(onClick = { showProfile = false }) { Text("‹ Back") }
+                    if (showSettings) IconButton(onClick = { showSettings = false }) { Icon(BackIcon, contentDescription = "Back") }
                 },
                 title = {
-                    if (showProfile) {
-                        Text("Profile")
+                    if (showSettings) {
+                        Text("Settings")
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Image(MinnowsLogo, contentDescription = null, modifier = Modifier.size(30.dp))
@@ -108,15 +118,12 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
                     }
                 },
                 actions = {
-                    if (!showProfile) {
-                        TextButton(onClick = viewModel::refresh) { Text("Refresh") }
-                        TextButton(onClick = { showProfile = true }) { Text("Profile") }
-                    }
+                    if (!showSettings) IconButton(onClick = { showSettings = true }) { Icon(GearIcon, contentDescription = "Settings") }
                 },
             )
         },
         bottomBar = {
-            if (!showProfile) NavigationBar {
+            if (!showSettings) NavigationBar {
                 Tab.entries.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
@@ -124,7 +131,7 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
                         label = { Text(item.label) },
                         icon = {
                             val pending = state.awaitingMe.size
-                            if (item == Tab.Me && pending > 0) {
+                            if (item == Tab.Profile && pending > 0) {
                                 BadgedBox(badge = { Badge { Text("$pending") } }) { Text(item.symbol) }
                             } else {
                                 Text(item.symbol)
@@ -137,8 +144,8 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            if (showProfile) {
-                ProfileScreen(
+            if (showSettings) {
+                SettingsScreen(
                     session = state.session!!,
                     email = state.email,
                     busy = state.loading,
@@ -148,9 +155,9 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
                     onLogOut = viewModel::logOut,
                 )
             } else when (tab) {
-                Tab.Me -> MeScreen(state, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
-                Tab.Record -> RecordScreen(state.tally, onGame = viewModel::recordGame)
-                Tab.Rankings -> RankingsScreen(state)
+                Tab.Profile -> ProfileScreen(state, onRefresh = viewModel::refresh, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
+                Tab.Play -> PlayScreen(state.tally, onGame = viewModel::recordGame)
+                Tab.Rankings -> RankingsScreen(state, onRefresh = viewModel::refresh)
             }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         }

@@ -4,7 +4,13 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.sse.SSE
+import io.ktor.client.plugins.sse.SSEClientException
+import io.ktor.client.plugins.sse.sse
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.post
@@ -38,9 +44,34 @@ class MinnowsApi(session: Session, engine: HttpClientEngine? = null) {
 
     private fun io.ktor.client.HttpClientConfig<*>.configure(session: Session) {
         install(ContentNegotiation) { json(json) }
+        install(HttpTimeout)
+        install(SSE)
         defaultRequest {
             url(session.serverUrl.trimEnd('/') + "/")
             bearerAuth(session.token)
+        }
+    }
+
+    /**
+     * Listens for live updates until the connection drops, calling [onEvent] with each
+     * event's name: "hello" once listening, then "results" or "ratings" (see the API's
+     * README). Returns or throws when the stream ends; the caller reconnects.
+     */
+    suspend fun events(onEvent: suspend (String) -> Unit) {
+        try {
+            client.sse("events", {
+                timeout {
+                    requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                    // The server sends a heartbeat every 15 s; this much silence means the connection is dead.
+                    socketTimeoutMillis = 60_000
+                }
+            }) {
+                incoming.collect { event -> event.event?.let { onEvent(it) } }
+            }
+        } catch (e: SSEClientException) {
+            val status = e.response?.status
+            if (status != null && !status.isSuccess()) throw ApiException(status.value, "Live updates refused (${status.value})")
+            throw e
         }
     }
 
