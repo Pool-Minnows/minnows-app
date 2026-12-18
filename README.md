@@ -33,9 +33,18 @@ Needs JDK 21. Android builds also need the Android SDK (`local.properties` with 
 
 Players create an account with a username (their player id) and password, or log in.
 The server returns a login token, which the app keeps (in the Keychain on iOS, app-private
-storage on Android and desktop) so you stay logged in. Profile (top right) changes the
-display name, email and password and logs out. An email (optional, at sign-up or in
-Profile) lets you reset a forgotten password: "Forgot password?" emails a 6-digit code.
+storage on Android and desktop) so you stay logged in. Settings (the gear, top right)
+changes the display name, email and password and logs out. An email (optional, at sign-up
+or in Settings) lets you reset a forgotten password: "Forgot password?" emails a 6-digit code.
+
+## Screens and live updates
+
+Three tabs: **Profile** (your rating, results to confirm, sessions), **Play** (record games
+by swiping) and **Rankings**. While the app is on screen it holds the server's live-updates
+stream (`GET /events`), so a game reported against you, a confirmation or a rating change
+shows up without refreshing. Profile and Rankings also have pull to refresh; Rankings shows
+"Live" while connected. The connection is dropped when the app goes to the background and
+reopened, with a full refresh, when it comes back.
 
 ## CI
 

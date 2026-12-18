@@ -34,6 +34,7 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.backhandler) // system back closes Profile
             api(libs.lifecycle.viewmodel.compose) // AppViewModel is part of shared's public API
+            implementation(libs.lifecycle.runtime.compose) // live updates only while the app is on screen
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.json)

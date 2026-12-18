@@ -18,13 +18,16 @@ import com.poolminnows.app.api.Standing
 import com.poolminnows.app.api.SubmitResultRequest
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -43,7 +46,12 @@ data class UiState(
     val leaderboard: List<Standing> = emptyList(),
     /** Where password reset codes go, if set. */
     val email: String? = null,
+    /** An action (recording, confirming, saving) is in progress. */
     val loading: Boolean = false,
+    /** A pull to refresh is in progress. */
+    val refreshing: Boolean = false,
+    /** Connected to the server's live updates, so the screens are current without refreshing. */
+    val live: Boolean = false,
     /** Logging in or signing up is in progress. */
     val authBusy: Boolean = false,
     /** Why the last log-in or sign-up failed, shown on that screen. */
@@ -64,6 +72,10 @@ class AppViewModel(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var api: MinnowsApi? = null
+
+    /** The app is on screen, so it should hold a live-updates connection. */
+    private var visible = false
+    private var liveJob: Job? = null
 
     init {
         // Still logged in from last time?
@@ -118,13 +130,85 @@ class AppViewModel(
     }
 
     private fun start(session: Session) {
+        stopLive()
         api?.close()
         api = MinnowsApi(session, engine)
         _state.value = UiState(session = session)
-        refresh()
+        launchWithApi { api -> refreshNow(api) }
+        if (visible) startLive()
+    }
+
+    /** The app came on screen: keep the screens current. */
+    fun onScreen() {
+        visible = true
+        startLive()
+    }
+
+    /** The app went to the background: drop the connection rather than hold it open. */
+    fun offScreen() {
+        visible = false
+        stopLive()
+    }
+
+    private fun startLive() {
+        val api = api ?: return
+        if (liveJob?.isActive == true) return
+        liveJob = viewModelScope.launch { followLiveUpdates(api) }
+    }
+
+    private fun stopLive() {
+        liveJob?.cancel()
+        liveJob = null
+        _state.update { it.copy(live = false) }
+    }
+
+    /** Re-fetches whatever the server says changed, reconnecting whenever the connection drops. */
+    private suspend fun followLiveUpdates(api: MinnowsApi) {
+        var retryDelay = LIVE_RETRY_MIN_MS
+        while (currentCoroutineContext().isActive) {
+            try {
+                api.events { event ->
+                    when (event) {
+                        // Anything that changed while disconnected was missed: catch up.
+                        "hello" -> {
+                            retryDelay = LIVE_RETRY_MIN_MS
+                            _state.update { it.copy(live = true) }
+                            quietly { refreshNow(api) }
+                        }
+                        "results" -> quietly { refreshResults(api) }
+                        "ratings" -> quietly { refreshRatings(api) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.status == 401) {
+                    loginExpired()
+                    return
+                }
+            } catch (_: Exception) {
+                // Offline, or the server restarted: try again shortly.
+            }
+            _state.update { it.copy(live = false) }
+            delay(retryDelay)
+            retryDelay = (retryDelay * 2).coerceAtMost(LIVE_RETRY_MAX_MS)
+        }
+    }
+
+    /** A background re-fetch: a failure isn't worth a message, the next update or refresh will catch up. */
+    private suspend fun quietly(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            if (e.status == 401) loginExpired()
+        } catch (_: Exception) {
+        }
     }
 
     fun logOut() {
+        stopLive()
         val old = api
         if (old != null) {
             // Tell the server to forget this login; the app forgets it either way.
@@ -140,6 +224,7 @@ class AppViewModel(
 
     /** The server no longer accepts our login (expired, or the password was changed elsewhere). */
     private fun loginExpired() {
+        stopLive()
         api?.close()
         api = null
         store.clear()
@@ -166,7 +251,25 @@ class AppViewModel(
         _state.update { it.copy(message = "Password changed. Other devices were logged out.") }
     }
 
-    fun refresh() = launchWithApi { api -> refreshNow(api) }
+    /** Pull to refresh. */
+    fun refresh() {
+        val api = api ?: return
+        if (_state.value.refreshing) return
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = true) }
+            try {
+                refreshNow(api)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.status == 401) loginExpired() else _state.update { it.copy(message = e.message) }
+            } catch (e: Exception) {
+                _state.update { it.copy(message = describe(e)) }
+            } finally {
+                _state.update { it.copy(refreshing = false) }
+            }
+        }
+    }
 
     /**
      * Records one game. Every game is a single game on the client; the server
@@ -209,10 +312,12 @@ class AppViewModel(
         refreshNow(api)
     }
 
-    // Ratings and sessions are recalculated in the background on the server; give it a moment.
+    // Ratings and sessions are recalculated in the background on the server. With live updates
+    // the server says when they're ready; without, give it a moment and look.
     private suspend fun refreshAfterRecalculation(api: MinnowsApi) {
+        if (_state.value.live) return
         delay(RECALCULATION_DELAY_MS)
-        refreshNow(api)
+        refreshRatings(api)
     }
 
     fun messageShown() = _state.update { it.copy(message = null) }
@@ -237,6 +342,25 @@ class AppViewModel(
                 leaderboard = leaderboard.await(),
                 email = profile.await().email,
             )
+        }
+    }
+
+    /** After a "results" update: games reported against you, and answers to yours. */
+    private suspend fun refreshResults(api: MinnowsApi) = coroutineScope {
+        val awaiting = async { api.awaitingMe() }
+        val submitted = async { api.submittedByMe() }
+        _state.update { it.copy(awaitingMe = awaiting.await(), submittedByMe = submitted.await()) }
+    }
+
+    /** After a "ratings" update: the rankings, and your own rating, history and sessions. */
+    private suspend fun refreshRatings(api: MinnowsApi) = coroutineScope {
+        val me = _state.value.session?.playerId ?: return@coroutineScope
+        val standing = async { api.standing(me) }
+        val history = async { api.history(me) }
+        val sessions = async { api.sessions(me) }
+        val leaderboard = async { api.leaderboard() }
+        _state.update {
+            it.copy(me = standing.await(), history = history.await(), sessions = sessions.await(), leaderboard = leaderboard.await())
         }
     }
 
@@ -265,6 +389,8 @@ class AppViewModel(
 
     private companion object {
         const val RECALCULATION_DELAY_MS = 750L
+        const val LIVE_RETRY_MIN_MS = 1_000L
+        const val LIVE_RETRY_MAX_MS = 30_000L
 
         fun describe(e: Exception): String =
             if (e is ApiException) e.message ?: "Something went wrong"
