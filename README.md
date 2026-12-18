@@ -46,6 +46,12 @@ shows up without refreshing. Profile and Rankings also have pull to refresh; Ran
 "Live" while connected. The connection is dropped when the app goes to the background and
 reopened, with a full refresh, when it comes back.
 
+**One game at a time.** The server holds at most one unconfirmed game between two players.
+After you swipe, Play shows "Waiting for …" until your opponent confirms or disputes it; if
+they reported first, their report takes the place of the swipe card, with Confirm and
+Dispute. Reports waiting on you also appear at the top of every tab. The scoreboard on Play
+is the server's current session with that opponent (confirmed games within the last hour).
+
 ## CI
 
 Every pull request runs `CI / test` (shared tests, Android and desktop builds, iOS Kotlin

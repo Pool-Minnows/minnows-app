@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,15 +25,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.poolminnows.app.UiState
+import com.poolminnows.app.api.MatchResult
 import kotlin.math.roundToInt
 
 /** Everyone's rating. Updates live as games are confirmed; pull down to refresh by hand. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RankingsScreen(state: UiState, onRefresh: () -> Unit) {
+fun RankingsScreen(
+    state: UiState,
+    onRefresh: () -> Unit,
+    onConfirm: (List<MatchResult>) -> Unit,
+    onDispute: (List<MatchResult>) -> Unit,
+) {
     val me = state.session?.playerId
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            // Games waiting for your answer show on every tab, so they're never missed.
+            items(state.awaitingMe.groupBy { it.submittedBy }.values.toList(), key = { "report-" + it.first().submittedBy }) { games ->
+                Box(Modifier.padding(top = 12.dp).animateItem()) { ReportCard(games, onConfirm, onDispute) }
+            }
             item(key = "live") { LiveStatus(state.live) }
             if (state.leaderboard.isEmpty()) {
                 item { Text("No rated players yet.", Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }

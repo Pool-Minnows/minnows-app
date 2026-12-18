@@ -32,15 +32,11 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-/** Games recorded against one opponent since they were picked: what you'd tell a friend about tonight. */
-data class Tally(val opponentId: String, val opponentName: String = opponentId, val won: Int = 0, val lost: Int = 0)
-
 data class UiState(
     val session: Session? = null,
     val me: Standing? = null,
     val history: List<RatingPoint> = emptyList(),
     val sessions: List<PlaySession> = emptyList(),
-    val tally: Tally? = null,
     val awaitingMe: List<MatchResult> = emptyList(),
     val submittedByMe: List<MatchResult> = emptyList(),
     val leaderboard: List<Standing> = emptyList(),
@@ -273,20 +269,27 @@ class AppViewModel(
 
     /**
      * Records one game. Every game is a single game on the client; the server
-     * groups a run of games against the same opponent into a session.
+     * groups a run of games against the same opponent into a session. One game at
+     * a time: the server refuses another while one between the two is unanswered.
      */
     @OptIn(ExperimentalTime::class)
     fun recordGame(opponentId: String, won: Boolean) = launchWithApi { api ->
         val opponent = opponentId.trim().lowercase()
-        val result = api.submit(
-            SubmitResultRequest(opponent, myGames = if (won) 1 else 0, opponentGames = if (won) 0 else 1, Clock.System.now().toString()),
-        )
+        val result = try {
+            api.submit(
+                SubmitResultRequest(opponent, myGames = if (won) 1 else 0, opponentGames = if (won) 0 else 1, Clock.System.now().toString()),
+            )
+        } catch (e: ApiException) {
+            // Refused because a game is already waiting: this phone hadn't heard yet, so catch up.
+            if (e.status == 409) quietly { refreshResults(api) }
+            throw e
+        }
         // A matched report comes back as the opponent's original, so their name may be on either side.
         val opponentName = if (result.submittedBy == opponent) result.submittedByName else result.opponentName
         _state.update { state ->
-            val tally = (state.tally?.takeIf { it.opponentId == opponent } ?: Tally(opponent)).copy(opponentName = opponentName)
             state.copy(
-                tally = if (won) tally.copy(won = tally.won + 1) else tally.copy(lost = tally.lost + 1),
+                // Shows "waiting" straight away, so a second swipe can't race the refresh.
+                submittedByMe = if (result.status == ResultStatus.PENDING) state.submittedByMe + result else state.submittedByMe,
                 message = if (result.status == ResultStatus.CONFIRMED) {
                     "$opponentName reported it too. Confirmed."
                 } else {
