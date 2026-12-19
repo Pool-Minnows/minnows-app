@@ -156,8 +156,8 @@ private fun SignedIn(state: UiState, viewModel: AppViewModel) {
                 )
             } else when (tab) {
                 Tab.Profile -> ProfileScreen(state, onRefresh = viewModel::refresh, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
-                Tab.Play -> PlayScreen(state.tally, onGame = viewModel::recordGame)
-                Tab.Rankings -> RankingsScreen(state, onRefresh = viewModel::refresh)
+                Tab.Play -> PlayScreen(state, onGame = viewModel::recordGame, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
+                Tab.Rankings -> RankingsScreen(state, onRefresh = viewModel::refresh, onConfirm = viewModel::confirmAll, onDispute = viewModel::disputeAll)
             }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
